@@ -64,13 +64,17 @@ export function applyTransactionToAccounts(
     }
   };
 
+  const fee = tx.fee ?? 0;
+
   if (tx.type === 'income') {
     touch(tx.accountId, mult * tx.amount);
   } else if (tx.type === 'expense') {
-    touch(tx.accountId, mult * -tx.amount);
-  } else if (tx.type === 'transfer' && tx.toAccountId) {
-    touch(tx.accountId, mult * -tx.amount);
-    touch(tx.toAccountId, mult * tx.amount);
+    touch(tx.accountId, mult * -(tx.amount + fee));
+  } else if (tx.type === 'transfer') {
+    touch(tx.accountId, mult * -(tx.amount + fee));
+    if (tx.toAccountId) {
+      touch(tx.toAccountId, mult * tx.amount);
+    }
   }
 
   return next;
@@ -78,7 +82,7 @@ export function applyTransactionToAccounts(
 
 export function exportTransactionsCsv(transactions: Transaction[]): string {
   const header =
-    'id,date,type,amount,accountId,toAccountId,category,isOneOff,note,createdAt';
+    'id,date,type,amount,accountId,toAccountId,category,isOneOff,note,createdAt,fee';
   const rows = transactions.map((t) =>
     [
       t.id,
@@ -91,6 +95,7 @@ export function exportTransactionsCsv(transactions: Transaction[]): string {
       t.isOneOff,
       `"${t.note.replace(/"/g, '""')}"`,
       t.createdAt,
+      t.fee ?? 0,
     ].join(',')
   );
   return [header, ...rows].join('\n');

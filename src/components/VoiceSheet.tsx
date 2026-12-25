@@ -1,31 +1,49 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { calculateInstaPayFee } from '../lib/financeEngine';
 import { parseVoiceInput } from '../lib/voiceParser';
 import { categoryLabel, t } from '../i18n';
 import { useSpeech } from '../hooks/useSpeech';
-import type { Account, Category, Lang, Transaction, TransactionType } from '../types';
+import type {
+  Account,
+  Category,
+  Lang,
+  Transaction,
+  TransactionType,
+  VoiceSheetPreset,
+} from '../types';
 
 interface Props {
   open: boolean;
   lang: Lang;
   accounts: Account[];
   initial?: Transaction | null;
+  preset?: VoiceSheetPreset | null;
   onClose: () => void;
   onConfirm: (tx: Omit<Transaction, 'id' | 'createdAt'>) => void;
 }
 
-const CATEGORIES: Category[] = [
+const QUICK_CATEGORIES: Category[] = [
   'transport',
   'food',
-  'outings',
   'bills',
-  'work',
-  'health',
+  'outings',
   'shopping',
-  'freelance_income',
   'other',
 ];
 
-export function VoiceSheet({ open, lang, accounts, initial, onClose, onConfirm }: Props) {
+function todayIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export function VoiceSheet({
+  open,
+  lang,
+  accounts,
+  initial,
+  preset,
+  onClose,
+  onConfirm,
+}: Props) {
   const { listening, supported, start, stop } = useSpeech(lang);
   const [text, setText] = useState('');
   const [type, setType] = useState<TransactionType>('expense');
@@ -35,6 +53,25 @@ export function VoiceSheet({ open, lang, accounts, initial, onClose, onConfirm }
   const [category, setCategory] = useState<Category>('other');
   const [isOneOff, setIsOneOff] = useState(false);
   const [note, setNote] = useState('');
+  const [date, setDate] = useState(todayIso());
+  const [showDate, setShowDate] = useState(false);
+  const [instaPayOn, setInstaPayOn] = useState(false);
+  const [feeManual, setFeeManual] = useState('');
+
+  const bankAccount = accounts.find((a) => a.type === 'bank');
+  const cashAccount = accounts.find((a) => a.type === 'cash');
+
+  const applyPreset = (p: VoiceSheetPreset | null | undefined) => {
+    if (!p) return;
+    if (p.type) setType(p.type);
+    if (p.instaPay) setInstaPayOn(true);
+    if (p.accountType) {
+      const acc = accounts.find((a) => a.type === p.accountType);
+      if (acc) setAccountId(acc.id);
+    } else if (p.instaPay && bankAccount) {
+      setAccountId(bankAccount.id);
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -47,10 +84,24 @@ export function VoiceSheet({ open, lang, accounts, initial, onClose, onConfirm }
       setIsOneOff(initial.isOneOff);
       setNote(initial.note);
       setText(initial.note);
-    } else if (accounts[0]) {
-      setAccountId(accounts[0].id);
+      setDate(initial.date);
+      const hasFee = (initial.fee ?? 0) > 0;
+      setInstaPayOn(hasFee);
+      setFeeManual(hasFee ? String(initial.fee) : '');
+    } else {
+      setText('');
+      setAmount('');
+      setNote('');
+      setIsOneOff(false);
+      setDate(todayIso());
+      setShowDate(false);
+      setInstaPayOn(false);
+      setFeeManual('');
+      setType('expense');
+      if (accounts[0]) setAccountId(accounts[0].id);
+      applyPreset(preset);
     }
-  }, [open, accounts, initial]);
+  }, [open, accounts, initial, preset]);
 
   const applyParse = (raw: string) => {
     const p = parseVoiceInput(raw, lang);
@@ -59,6 +110,10 @@ export function VoiceSheet({ open, lang, accounts, initial, onClose, onConfirm }
     setCategory(p.category);
     setIsOneOff(p.isOneOff);
     setNote(p.note);
+    if (p.isInstaPay) {
+      setInstaPayOn(true);
+      if (p.fee != null) setFeeManual(String(p.fee));
+    }
     if (p.accountHint) {
       const match = accounts.find((a) =>
         p.accountHint === 'bank'
@@ -82,152 +137,285 @@ export function VoiceSheet({ open, lang, accounts, initial, onClose, onConfirm }
     });
   };
 
+  const amtNum = parseFloat(amount) || 0;
+  const autoFee = instaPayOn && type !== 'income' ? calculateInstaPayFee(amtNum) : 0;
+  const feeNum = instaPayOn
+    ? feeManual !== ''
+      ? parseFloat(feeManual) || 0
+      : autoFee
+    : 0;
+
+  const totalDebit = useMemo(() => {
+    if (type === 'income') return 0;
+    return amtNum + feeNum;
+  }, [type, amtNum, feeNum]);
+
   if (!open) return null;
 
   const submit = () => {
-    const amt = parseFloat(amount);
-    if (!accountId || Number.isNaN(amt) || amt <= 0) return;
+    if (!accountId || Number.isNaN(amtNum) || amtNum <= 0) return;
+    if (type === 'transfer' && !toAccountId) return;
     onConfirm({
-      date: new Date().toISOString().slice(0, 10),
+      date,
       type,
-      amount: amt,
+      amount: amtNum,
       accountId,
       toAccountId: type === 'transfer' ? toAccountId : undefined,
       category,
       isOneOff,
       note: note || text,
+      fee: feeNum > 0 ? feeNum : undefined,
     });
     onClose();
-    setText('');
-    setAmount('');
   };
 
+  const sym = lang === 'ar' ? 'ج.م' : 'EGP';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/40" role="dialog">
-      <div className="max-h-[90dvh] w-full overflow-auto rounded-t-2xl bg-white p-4 pb-8 dark:bg-slate-900">
-        <h2 className="mb-3 text-lg font-bold">{t(lang, 'review')}</h2>
-
-        {!supported && (
-          <input
-            className="mb-2 w-full rounded-lg border border-slate-300 p-3 dark:border-slate-600 dark:bg-slate-800"
-            placeholder={lang === 'ar' ? 'اكتب المعاملة...' : 'Type transaction...'}
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              applyParse(e.target.value);
-            }}
-          />
-        )}
-
-        <button
-          type="button"
-          onClick={handleListen}
-          className={`mb-4 w-full rounded-xl py-3 font-semibold text-white ${
-            listening ? 'bg-red-600' : 'bg-teal-700'
-          }`}
-        >
-          {listening ? (lang === 'ar' ? 'وقف' : 'Stop') : t(lang, 'mic')}
-        </button>
-
-        <label className="block text-sm font-medium">{t(lang, 'amount')}</label>
-        <input
-          type="number"
-          className="mb-2 w-full rounded-lg border p-2 dark:border-slate-600 dark:bg-slate-800"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-        />
-
-        <label className="block text-sm font-medium">{lang === 'ar' ? 'النوع' : 'Type'}</label>
-        <select
-          className="mb-2 w-full rounded-lg border p-2 dark:border-slate-600 dark:bg-slate-800"
-          value={type}
-          onChange={(e) => setType(e.target.value as TransactionType)}
-        >
-          <option value="expense">{t(lang, 'expense')}</option>
-          <option value="income">{t(lang, 'income')}</option>
-          <option value="transfer">{t(lang, 'transfer')}</option>
-        </select>
-
-        <label className="block text-sm font-medium">{t(lang, 'account')}</label>
-        <select
-          className="mb-2 w-full rounded-lg border p-2 dark:border-slate-600 dark:bg-slate-800"
-          value={accountId}
-          onChange={(e) => setAccountId(e.target.value)}
-        >
-          {accounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-
-        {type === 'transfer' && (
-          <>
-            <label className="block text-sm font-medium">
-              {lang === 'ar' ? 'إلى' : 'To'}
-            </label>
-            <select
-              className="mb-2 w-full rounded-lg border p-2 dark:border-slate-600 dark:bg-slate-800"
-              value={toAccountId}
-              onChange={(e) => setToAccountId(e.target.value)}
+    <div className="fixed inset-0 z-50 flex items-end bg-black/50" role="dialog">
+      <div className="flex max-h-[92dvh] w-full flex-col rounded-t-2xl bg-slate-900 text-white shadow-2xl">
+        <div className="shrink-0 border-b border-slate-700 p-4">
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleListen}
+              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-2xl ${
+                listening ? 'bg-red-600' : 'bg-teal-600'
+              }`}
+              aria-label={t(lang, 'mic')}
             >
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
-
-        <label className="block text-sm font-medium">{t(lang, 'category')}</label>
-        <select
-          className="mb-2 w-full rounded-lg border p-2 dark:border-slate-600 dark:bg-slate-800"
-          value={category}
-          onChange={(e) => setCategory(e.target.value as Category)}
-        >
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {categoryLabel(lang, c)}
-            </option>
-          ))}
-        </select>
-
-        {type === 'expense' && (
-          <label className="mb-3 flex items-center gap-2 text-sm">
+              🎙️
+            </button>
             <input
-              type="checkbox"
-              checked={isOneOff}
-              onChange={(e) => setIsOneOff(e.target.checked)}
+              className="min-w-0 flex-1 rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm"
+              placeholder={
+                lang === 'ar'
+                  ? 'اكتب أو اتكلم... مثال: حولت 500 من انستا'
+                  : 'Type or speak... e.g. sent 500 via InstaPay'
+              }
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                applyParse(e.target.value);
+              }}
             />
-            {t(lang, 'oneOff')}
-          </label>
-        )}
+          </div>
+          {!supported && (
+            <p className="mt-2 text-xs text-slate-400">
+              {lang === 'ar' ? 'اكتب المعاملة في الحقل أعلاه' : 'Type your transaction above'}
+            </p>
+          )}
+        </div>
 
-        <label className="block text-sm font-medium">{t(lang, 'note')}</label>
-        <input
-          className="mb-4 w-full rounded-lg border p-2 dark:border-slate-600 dark:bg-slate-800"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
+        <div className="min-h-0 flex-1 space-y-3 overflow-auto p-4">
+          <div>
+            <p className="mb-1 text-xs text-slate-400">{lang === 'ar' ? 'النوع' : 'Type'}</p>
+            <div className="flex flex-wrap gap-2">
+              {(['expense', 'income', 'transfer'] as const).map((tp) => (
+                <button
+                  key={tp}
+                  type="button"
+                  onClick={() => setType(tp)}
+                  className={`rounded-full px-4 py-2 text-sm font-medium ${
+                    type === tp ? 'bg-teal-600 text-white' : 'bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  {t(lang, tp)}
+                </button>
+              ))}
+            </div>
+          </div>
 
-        <div className="flex gap-2">
+          <div>
+            <p className="mb-1 text-xs text-slate-400">{t(lang, 'amount')}</p>
+            <input
+              type="number"
+              inputMode="decimal"
+              className="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-3 text-lg font-semibold"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <p className="mb-1 text-xs text-slate-400">{t(lang, 'account')}</p>
+            <div className="flex flex-wrap gap-2">
+              {bankAccount && (
+                <button
+                  type="button"
+                  onClick={() => setAccountId(bankAccount.id)}
+                  className={`rounded-full px-4 py-2 text-sm ${
+                    accountId === bankAccount.id ? 'bg-teal-600' : 'bg-slate-800'
+                  }`}
+                >
+                  {t(lang, 'bank')}
+                </button>
+              )}
+              {cashAccount && (
+                <button
+                  type="button"
+                  onClick={() => setAccountId(cashAccount.id)}
+                  className={`rounded-full px-4 py-2 text-sm ${
+                    accountId === cashAccount.id ? 'bg-teal-600' : 'bg-slate-800'
+                  }`}
+                >
+                  {t(lang, 'cash')}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {type === 'transfer' && (
+            <div>
+              <p className="mb-1 text-xs text-slate-400">{lang === 'ar' ? 'إلى' : 'To'}</p>
+              <div className="flex flex-wrap gap-2">
+                {accounts.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => setToAccountId(a.id)}
+                    className={`rounded-full px-3 py-1.5 text-sm ${
+                      toAccountId === a.id ? 'bg-teal-600' : 'bg-slate-800'
+                    }`}
+                  >
+                    {a.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {type !== 'income' && (
+            <div>
+              <p className="mb-1 text-xs text-slate-400">{t(lang, 'category')}</p>
+              <div className="flex flex-wrap gap-2">
+                {QUICK_CATEGORIES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setCategory(c)}
+                    className={`rounded-full px-3 py-1.5 text-sm ${
+                      category === c ? 'bg-teal-600' : 'bg-slate-800'
+                    }`}
+                  >
+                    {categoryLabel(lang, c)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {type !== 'income' && (
+            <InstaPayFeeRow
+              lang={lang}
+              sym={sym}
+              on={instaPayOn}
+              fee={feeNum}
+              feeManual={feeManual}
+              onToggle={() => {
+                setInstaPayOn((v) => {
+                  const next = !v;
+                  if (next && feeManual === '') setFeeManual(String(calculateInstaPayFee(amtNum)));
+                  return next;
+                });
+              }}
+              onFeeChange={setFeeManual}
+            />
+          )}
+
+          {totalDebit > 0 && feeNum > 0 && (
+            <p className="text-sm text-teal-300">
+              {lang === 'ar'
+                ? `إجمالي الخصم من البنك: ${totalDebit.toLocaleString()} ${sym}`
+                : `Total debited: ${totalDebit.toLocaleString()} ${sym}`}
+            </p>
+          )}
+
+          {type === 'expense' && (
+            <label className="flex items-center gap-2 text-sm text-slate-300">
+              <input
+                type="checkbox"
+                checked={isOneOff}
+                onChange={(e) => setIsOneOff(e.target.checked)}
+                className="rounded"
+              />
+              {t(lang, 'oneOff')}
+            </label>
+          )}
+
           <button
             type="button"
-            onClick={onClose}
-            className="flex-1 rounded-xl border border-slate-300 py-3 dark:border-slate-600"
+            onClick={() => setShowDate((s) => !s)}
+            className="text-xs text-slate-400 underline"
           >
-            {t(lang, 'cancel')}
+            {lang === 'ar' ? 'اليوم' : 'Today'} — {date}
+            {showDate ? ' ▲' : ' ▼'}
           </button>
+          {showDate && (
+            <input
+              type="date"
+              className="w-full rounded-lg border border-slate-600 bg-slate-800 p-2 text-sm"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          )}
+        </div>
+
+        <div className="shrink-0 border-t border-slate-700 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
             onClick={submit}
-            className="flex-1 rounded-xl bg-teal-700 py-3 font-semibold text-white"
+            className="w-full rounded-2xl bg-teal-600 py-4 text-lg font-bold text-white"
           >
-            {t(lang, 'confirm')}
+            {t(lang, 'save')}
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function InstaPayFeeRow({
+  lang,
+  sym,
+  on,
+  fee,
+  feeManual,
+  onToggle,
+  onFeeChange,
+}: {
+  lang: Lang;
+  sym: string;
+  on: boolean;
+  fee: number;
+  feeManual: string;
+  onToggle: () => void;
+  onFeeChange: (v: string) => void;
+}) {
+  return (
+    <div
+      className={`rounded-xl border p-3 ${on ? 'border-teal-500 bg-teal-950/40' : 'border-slate-700 bg-slate-800/50'}`}
+    >
+      <button type="button" onClick={onToggle} className="flex w-full items-center justify-between text-sm">
+        <span>⚡ {lang === 'ar' ? 'عمولة إنستاباي' : 'InstaPay fee'}</span>
+        <span className={`rounded-full px-2 py-0.5 text-xs ${on ? 'bg-teal-600' : 'bg-slate-600'}`}>
+          {on ? (lang === 'ar' ? 'مفعّل' : 'On') : lang === 'ar' ? 'إيقاف' : 'Off'}
+        </span>
+      </button>
+      {on && (
+        <div className="mt-2 flex items-center gap-2">
+          <input
+            type="number"
+            inputMode="decimal"
+            className="w-24 rounded-lg border border-slate-600 bg-slate-900 px-2 py-1 text-sm"
+            value={feeManual}
+            onChange={(e) => onFeeChange(e.target.value)}
+          />
+          <span className="text-xs text-slate-400">
+            {lang === 'ar' ? `≈ ${fee} ${sym}` : `≈ ${fee} ${sym}`}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
