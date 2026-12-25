@@ -50,7 +50,7 @@ export function HomePage({ state, lang }: { state: AppState; lang: Lang }) {
       </section>
 
       {oneOffMonth > 0 && (
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-slate-500 dark:text-slate-400">
           {t(lang, 'oneOff')} ({month}): {fmt(oneOffMonth, sym)}
         </p>
       )}
@@ -73,7 +73,7 @@ export function HomePage({ state, lang }: { state: AppState; lang: Lang }) {
 function Kpi({ title, value, sub }: { title: string; value: string; sub?: string }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800">
-      <p className="text-xs text-slate-500">{title}</p>
+      <p className="text-xs text-slate-500 dark:text-slate-400">{title}</p>
       <p className="text-lg font-bold">{value}</p>
       {sub && <p className="text-xs text-slate-400">{sub}</p>}
     </div>

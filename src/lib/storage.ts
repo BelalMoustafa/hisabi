@@ -6,6 +6,7 @@ import {
   type SavingsBucket,
   type Transaction,
 } from '../types';
+import { migrateSheetSettings } from './syncPolicy';
 
 export function loadState(): AppState {
   try {
@@ -15,7 +16,7 @@ export function loadState(): AppState {
     return {
       ...emptyState(),
       ...parsed,
-      settings: { ...DEFAULT_SETTINGS, ...parsed.settings },
+      settings: migrateSheetSettings(parsed.settings ?? {}),
     };
   } catch {
     return emptyState();

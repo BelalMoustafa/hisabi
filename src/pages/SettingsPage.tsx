@@ -70,14 +70,14 @@ export function SettingsPage({ state, lang, setSettings, replaceState }: Props) 
       <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
         <label className="mb-2 block font-semibold">{t(lang, 'currency')}</label>
         <input
-          className="w-full rounded-lg border p-2 dark:border-slate-600 dark:bg-slate-800"
+          className="w-full rounded-lg border p-2 dark:border-slate-600 dark:bg-slate-900"
           value={state.settings.currencySymbol}
           onChange={(e) => setSettings({ currencySymbol: e.target.value, currency: 'EGP' })}
         />
         <label className="mt-3 block text-sm">{lang === 'ar' ? 'أشهر التغطية' : 'Runway months'}</label>
         <input
           type="number"
-          className="w-full rounded-lg border p-2 dark:border-slate-600 dark:bg-slate-800"
+          className="w-full rounded-lg border p-2 dark:border-slate-600 dark:bg-slate-900"
           value={state.settings.runwayMonthsTarget}
           onChange={(e) => setSettings({ runwayMonthsTarget: parseInt(e.target.value, 10) || 3 })}
         />
@@ -86,7 +86,7 @@ export function SettingsPage({ state, lang, setSettings, replaceState }: Props) 
       <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
         <h2 className="mb-2 font-semibold">{t(lang, 'googleSync')}</h2>
         <input
-          className="mb-2 w-full rounded-lg border p-2 text-sm dark:border-slate-600 dark:bg-slate-800"
+          className="mb-2 w-full rounded-lg border p-2 text-sm dark:border-slate-600 dark:bg-slate-900"
           placeholder={t(lang, 'pasteUrl')}
           value={state.settings.googleSheetsUrl}
           onChange={(e) => setSettings({ googleSheetsUrl: e.target.value })}

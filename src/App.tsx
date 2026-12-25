@@ -9,6 +9,7 @@ import { AdvisorPage } from './pages/AdvisorPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { calculateIncomeSplit } from './lib/financeEngine';
 import { t } from './i18n';
+import { SyncIndicator } from './components/SyncIndicator';
 import type { Transaction } from './types';
 
 function Shell() {
@@ -19,9 +20,14 @@ function Shell() {
   const [editing, setEditing] = useState<Transaction | null>(null);
 
   useEffect(() => {
+    const isDark = app.settings.theme === 'dark';
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    document.documentElement.classList.toggle('dark', app.settings.theme === 'dark');
+    document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+    document.documentElement.style.backgroundColor = isDark ? '#0f172a' : '#f8fafc';
+    const meta = document.querySelector('meta[name="theme-color"]');
+    meta?.setAttribute('content', isDark ? '#0f172a' : '#0f766e');
   }, [lang, app.settings.theme]);
 
   if (!app.settings.onboardingComplete) {
@@ -57,10 +63,13 @@ function Shell() {
 
   return (
     <div className="mx-auto min-h-dvh max-w-lg px-4 pb-28 pt-4">
-      <header className="mb-4 flex items-center justify-between">
+      <header className="mb-4 flex items-center justify-between gap-2">
         <h1 className="text-xl font-bold text-teal-800 dark:text-teal-400">
           {t(lang, 'appName')}
         </h1>
+        {app.settings.autoSync && app.settings.googleSheetsUrl.trim() && (
+          <SyncIndicator lang={lang} status={app.syncStatus} />
+        )}
       </header>
 
       {tab === 'home' && <HomePage state={app} lang={lang} />}

@@ -4,7 +4,26 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/hisabi/icons/icon-192.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0f766e" />
+    <meta name="theme-color" content="#0f172a" />
+    <script>
+      (function () {
+        var darkBg = '#0f172a';
+        var lightBg = '#f8fafc';
+        var theme = 'dark';
+        try {
+          var raw = localStorage.getItem('hisabi-state-v1');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed.settings && parsed.settings.theme) theme = parsed.settings.theme;
+          }
+        } catch (e) {}
+        var isDark = theme === 'dark';
+        var root = document.documentElement;
+        if (isDark) root.classList.add('dark');
+        root.style.backgroundColor = isDark ? darkBg : lightBg;
+        root.style.colorScheme = isDark ? 'dark' : 'light';
+      })();
+    </script>
     <link rel="manifest" href="/hisabi/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
