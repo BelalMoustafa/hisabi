@@ -12,16 +12,18 @@ import {
   loadState,
   saveState,
 } from '../lib/storage';
-import { pushToSheets } from '../lib/sheetsSync';
+import { useBackgroundSync } from '../hooks/useBackgroundSync';
 import type {
   Account,
   AppState,
   SavingsBucket,
+  SyncStatus,
   Transaction,
   AppSettings,
 } from '../types';
 
 interface AppContextValue extends AppState {
+  syncStatus: SyncStatus;
   setSettings: (patch: Partial<AppSettings>) => void;
   completeOnboarding: (
     accounts: Account[],
@@ -40,15 +42,26 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(() => loadState());
 
+  const replaceState = useCallback((next: AppState) => {
+    setState(next);
+  }, []);
+
+  const syncStatus = useBackgroundSync({ state, replaceState });
+
   useEffect(() => {
     saveState(state);
-    if (state.settings.autoSync && state.settings.googleSheetsUrl) {
-      pushToSheets(state.settings.googleSheetsUrl, state).catch(() => {});
-    }
   }, [state]);
 
   const setSettings = useCallback((patch: Partial<AppSettings>) => {
-    setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
+    setState((s) => ({
+      ...s,
+      settings: {
+        ...s.settings,
+        ...patch,
+        ...(patch.autoSync === false ? { syncExplicitlyDisabled: true } : {}),
+        ...(patch.autoSync === true ? { syncExplicitlyDisabled: false } : {}),
+      },
+    }));
   }, []);
 
   const completeOnboarding = useCallback(
@@ -120,13 +133,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const replaceState = useCallback((next: AppState) => {
-    setState(next);
-  }, []);
-
   const value = useMemo(
     () => ({
       ...state,
+      syncStatus,
       setSettings,
       completeOnboarding,
       addAccount,
@@ -138,6 +148,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     [
       state,
+      syncStatus,
       setSettings,
       completeOnboarding,
       addAccount,

@@ -10,6 +10,13 @@
 
 html {
   font-family: var(--font-sans);
+  background-color: #0f172a;
+  color-scheme: dark;
+}
+
+html:not(.dark) {
+  background-color: #f8fafc;
+  color-scheme: light;
 }
 
 body {
@@ -19,6 +26,6 @@ body {
 }
 
 .dark body,
-.dark {
+html.dark {
   @apply bg-slate-900 text-slate-100;
 }

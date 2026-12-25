@@ -6,8 +6,8 @@
   "scope": "/hisabi/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f8fafc",
-  "theme_color": "#0f766e",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
   "lang": "ar",
   "icons": [
     {

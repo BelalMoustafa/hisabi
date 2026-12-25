@@ -56,8 +56,15 @@ export interface AppSettings {
   onboardingComplete: boolean;
   googleSheetsUrl: string;
   autoSync: boolean;
+  /** Set when the user turns auto-sync off so migration does not re-enable it. */
+  syncExplicitlyDisabled?: boolean;
   emergencyFundPct: number;
 }
+
+export const DEFAULT_GOOGLE_SHEETS_URL =
+  'https://script.google.com/macros/s/AKfycbwP9nZXmO9DQvJi1ijmcbxAhiYqnbMEQY9Xhu0aDJjBSEBwLNKW5QhHdE69x8WCEvc4cQ/exec';
+
+export type SyncStatus = 'synced' | 'syncing' | 'pending';
 
 export interface AppState {
   accounts: Account[];
@@ -80,12 +87,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   currency: 'EGP',
   currencySymbol: 'ج.م',
   lang: 'ar',
-  theme: 'light',
+  theme: 'dark',
   monthlyBaselineEstimate: 0,
   runwayMonthsTarget: 3,
   onboardingComplete: false,
-  googleSheetsUrl: '',
-  autoSync: false,
+  googleSheetsUrl: DEFAULT_GOOGLE_SHEETS_URL,
+  autoSync: true,
   emergencyFundPct: 20,
 };
 
