@@ -1,0 +1,24 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Cairo', system-ui, -apple-system, sans-serif;
+  --color-hisabi-teal: #0f766e;
+  --color-hisabi-teal-light: #14b8a6;
+  --color-hisabi-surface: #f8fafc;
+  --color-hisabi-surface-dark: #0f172a;
+}
+
+html {
+  font-family: var(--font-sans);
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+  min-height: 100dvh;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.dark body,
+.dark {
+  @apply bg-slate-900 text-slate-100;
+}
