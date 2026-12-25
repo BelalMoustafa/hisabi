@@ -16,6 +16,8 @@ describe('parseVoiceInput Arabic', () => {
     expect(p.amount).toBe(15000);
     expect(p.accountHint).toBe('bank');
     expect(p.category).toBe('freelance_income');
+    expect(p.isInstaPay).toBeFalsy();
+    expect(p.fee).toBeUndefined();
   });
 
   it('detects transfer', () => {
@@ -40,6 +42,36 @@ describe('parseVoiceInput Arabic', () => {
     const p = parseVoiceInput('اشتريت لبس ب 2 الف', 'ar');
     expect(p.amount).toBe(2000);
     expect(p.category).toBe('shopping');
+  });
+
+  it('InstaPay transfer applies fee', () => {
+    const p = parseVoiceInput('حولت 1500 من انستا باي', 'ar');
+    expect(p.type).toBe('transfer');
+    expect(p.amount).toBe(1500);
+    expect(p.isInstaPay).toBe(true);
+    expect(p.fee).toBe(1.5);
+    expect(p.accountHint).toBe('bank');
+  });
+
+  it('InstaPay recharge is expense bills with fee', () => {
+    const p = parseVoiceInput('شحنت 200 من انستا', 'ar');
+    expect(p.type).toBe('expense');
+    expect(p.category).toBe('bills');
+    expect(p.isInstaPay).toBe(true);
+    expect(p.fee).toBe(0.5);
+  });
+
+  it('short instapay transfer', () => {
+    const p = parseVoiceInput('حولت 300 انستا', 'ar');
+    expect(p.type).toBe('transfer');
+    expect(p.fee).toBe(0.5);
+  });
+
+  it('incoming InstaPay has no fee', () => {
+    const p = parseVoiceInput('جالي 5000 على انستا باي', 'ar');
+    expect(p.type).toBe('income');
+    expect(p.isInstaPay).toBeFalsy();
+    expect(p.fee).toBeUndefined();
   });
 });
 

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Hisabi">
+  <defs>
+    <linearGradient id="teal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14b8a6"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="#0f172a" stroke="#334155" stroke-width="8"/>
+  <g transform="translate(256 268)" fill="url(#teal)">
+    <path d="M-120 -20h140c44 0 80 36 80 80v12c0 44-36 80-80 80H-40v-52h60c15 0 28-13 28-28v-12c0-15-13-28-28-28H-120V20h100c8 0 14-6 14-14s-6-14-14-14H-120c-17 0-30 13-30 30v88c0 17 13 30 30 30h120c62 0 112-50 112-112v-12c0-62-50-112-112-112H-120v52z"/>
+    <rect x="-140" y="68" width="24" height="72" rx="8"/>
+    <rect x="-104" y="44" width="24" height="96" rx="8"/>
+    <rect x="-68" y="20" width="24" height="120" rx="8"/>
+    <circle cx="108" cy="-72" r="36"/>
+    <circle cx="108" cy="-72" r="18" fill="#0f172a" opacity="0.35"/>
+  </g>
+</svg>

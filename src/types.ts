@@ -36,6 +36,8 @@ export interface Transaction {
   isOneOff: boolean;
   note: string;
   createdAt: string;
+  /** InstaPay / bank fee deducted from accountId (expense & transfer). */
+  fee?: number;
 }
 
 export interface SavingsBucket {
@@ -81,6 +83,14 @@ export interface ParsedVoiceTransaction {
   isOneOff: boolean;
   note: string;
   raw: string;
+  isInstaPay?: boolean;
+  fee?: number;
+}
+
+export interface VoiceSheetPreset {
+  type?: TransactionType;
+  instaPay?: boolean;
+  accountType?: 'bank' | 'cash';
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {

@@ -54,6 +54,7 @@ function syncState(state) {
     'isOneOff',
     'note',
     'createdAt',
+    'fee',
   ]);
   writeObjects(ss.getSheetByName('SavingsBuckets'), state.savingsBuckets || [], [
     'id',

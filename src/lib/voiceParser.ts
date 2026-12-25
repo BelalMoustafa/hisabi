@@ -1,4 +1,5 @@
 import type { Category, ParsedVoiceTransaction, TransactionType } from '../types';
+import { calculateInstaPayFee } from './financeEngine';
 import { extractAmount, normalizeDigits } from './numbers';
 
 const INCOME_AR = /جالي|قبضت|دخل|تحويل\s*ليا|استلمت|وصلني/;
@@ -8,8 +9,12 @@ const EXPENSE_EN = /spent|paid|bought|expense|cost/i;
 const TRANSFER_AR = /سحبت|حولت|نقلت/;
 const TRANSFER_EN = /transfer|moved|withdrew/i;
 
-const BANK = /بنك|فيزا|visa|انستاباي|instapay|bank|card/i;
-const CASH = /كاش|في\s*ايدي|في\s*إيدي|cash|wallet\s*cash/i;
+const INSTAPAY = /انستا\s*باي|انستاباي|انستا|instapay/i;
+const BANK = /بنك|فيزا|visa|bank|card/i;
+const CASH = /كاش|للكاش|في\s*ايدي|في\s*إيدي|cash|wallet\s*cash/i;
+
+const RECHARGE_BILLS =
+  /شحنت|شحن|رصيد|باقة|فودافون|اورنج|اتصالات|وي|فوري|سددت|فاتورة|recharge|top\s*up/i;
 
 const ONE_OFF =
   /خروجة|خروجه|فسحة|هدية|سفر|مفاجئ|outing|one-off|one\s*off|gift|trip|surprise/i;
@@ -25,25 +30,35 @@ const CATEGORY_RULES: { pattern: RegExp; category: Category }[] = [
   { pattern: /فريلانس|freelance|client|مشروع/i, category: 'freelance_income' },
 ];
 
+function isInstaPayMention(text: string): boolean {
+  return INSTAPAY.test(normalizeDigits(text));
+}
+
+function isRechargeOrBill(text: string): boolean {
+  return RECHARGE_BILLS.test(normalizeDigits(text));
+}
+
 function detectType(text: string): TransactionType {
   const t = normalizeDigits(text);
-  if (TRANSFER_AR.test(t) || TRANSFER_EN.test(t)) {
-    if (!INCOME_AR.test(t) && !EXPENSE_AR.test(t)) return 'transfer';
-  }
   if (INCOME_AR.test(t) || INCOME_EN.test(t)) return 'income';
+  if (isRechargeOrBill(t)) return 'expense';
+  if (TRANSFER_AR.test(t) || TRANSFER_EN.test(t)) {
+    if (!EXPENSE_AR.test(t) && !EXPENSE_EN.test(t)) return 'transfer';
+  }
   if (EXPENSE_AR.test(t) || EXPENSE_EN.test(t)) return 'expense';
   return 'expense';
 }
 
 function detectAccount(text: string): 'bank' | 'cash' | 'wallet' | null {
   const t = normalizeDigits(text);
-  if (BANK.test(t)) return 'bank';
+  if (isInstaPayMention(t) || BANK.test(t)) return 'bank';
   if (CASH.test(t)) return 'cash';
   return null;
 }
 
 function detectCategory(text: string, type: TransactionType): Category {
   const t = normalizeDigits(text);
+  if (isRechargeOrBill(t)) return 'bills';
   for (const rule of CATEGORY_RULES) {
     if (rule.pattern.test(t)) return rule.category;
   }
@@ -63,6 +78,10 @@ export function parseVoiceInput(raw: string, _lang: 'ar' | 'en' = 'ar'): ParsedV
   const accountHint = detectAccount(text);
   const category = detectCategory(text, type);
   const isOneOff = type === 'expense' && detectOneOff(text, category);
+  const instapay = isInstaPayMention(text);
+  const isInstaPay = instapay && type !== 'income';
+  const fee =
+    isInstaPay && amount != null && amount > 0 ? calculateInstaPayFee(amount) : undefined;
 
   return {
     type,
@@ -72,5 +91,7 @@ export function parseVoiceInput(raw: string, _lang: 'ar' | 'en' = 'ar'): ParsedV
     isOneOff,
     note: text,
     raw: text,
+    isInstaPay: isInstaPay || undefined,
+    fee,
   };
 }

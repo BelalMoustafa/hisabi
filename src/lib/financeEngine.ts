@@ -1,5 +1,16 @@
 import type { AppSettings, SavingsBucket, Transaction } from '../types';
 
+/** Egypt InstaPay fee: 0.1% of amount, min 0.50 EGP, max 20 EGP. */
+export function calculateInstaPayFee(amount: number): number {
+  if (amount <= 0) return 0;
+  const raw = Math.min(20, Math.max(0.5, amount * 0.001));
+  return Math.round(raw * 100) / 100;
+}
+
+function expenseOutflow(t: Transaction): number {
+  return t.amount + (t.fee ?? 0);
+}
+
 function monthKey(isoDate: string): string {
   return isoDate.slice(0, 7);
 }
@@ -15,7 +26,7 @@ export function getBaselineExpensesForMonth(
         !t.isOneOff &&
         monthKey(t.date) === month
     )
-    .reduce((s, t) => s + t.amount, 0);
+    .reduce((s, t) => s + expenseOutflow(t), 0);
 }
 
 export function getOneOffExpensesForMonth(
@@ -29,7 +40,7 @@ export function getOneOffExpensesForMonth(
         t.isOneOff &&
         monthKey(t.date) === month
     )
-    .reduce((s, t) => s + t.amount, 0);
+    .reduce((s, t) => s + expenseOutflow(t), 0);
 }
 
 export function averageMonthlyBaseline(
@@ -129,27 +140,123 @@ export function calculateIncomeSplit(
   };
 }
 
+export interface MonthPacing {
+  dayOfMonth: number;
+  totalDaysInMonth: number;
+  daysLeft: number;
+  rolledOverFromLastMonth: number;
+  remainingSafeThisMonth: number;
+  dailySafeBudget: number;
+  projectedNextMonthRollover: number;
+}
+
+function monthKeyFromDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+function addMonths(d: Date, delta: number): Date {
+  return new Date(d.getFullYear(), d.getMonth() + delta, 1);
+}
+
+function getIncomeForMonth(transactions: Transaction[], month: string): number {
+  return transactions
+    .filter((t) => t.type === 'income' && monthKey(t.date) === month)
+    .reduce((s, t) => s + t.amount, 0);
+}
+
+function getAllExpensesForMonth(transactions: Transaction[], month: string): number {
+  return transactions
+    .filter((t) => t.type === 'expense' && monthKey(t.date) === month)
+    .reduce((s, t) => s + expenseOutflow(t), 0);
+}
+
+/** Unspent pool from a calendar month (budget + carry-in + income − expenses). */
+export function monthUnspentSurplus(
+  transactions: Transaction[],
+  settings: AppSettings,
+  month: string,
+  carryIn: number,
+  asOfForBaseline: Date
+): number {
+  const baseline = averageMonthlyBaseline(transactions, settings, asOfForBaseline);
+  const income = getIncomeForMonth(transactions, month);
+  const expenses = getAllExpensesForMonth(transactions, month);
+  return Math.max(0, baseline + carryIn + income - expenses);
+}
+
+export function calculateMonthPacing(
+  transactions: Transaction[],
+  settings: AppSettings,
+  liquidTotal: number,
+  asOf: Date = new Date()
+): MonthPacing {
+  const dayOfMonth = asOf.getDate();
+  const totalDaysInMonth = new Date(asOf.getFullYear(), asOf.getMonth() + 1, 0).getDate();
+  const daysLeft = Math.max(1, totalDaysInMonth - dayOfMonth + 1);
+
+  const currentMonth = monthKeyFromDate(asOf);
+  const prevMonthDate = addMonths(asOf, -1);
+  const prev2MonthDate = addMonths(asOf, -2);
+  const prevMonth = monthKeyFromDate(prevMonthDate);
+  const prev2Month = monthKeyFromDate(prev2MonthDate);
+
+  const carryIntoPrev = monthUnspentSurplus(
+    transactions,
+    settings,
+    prev2Month,
+    0,
+    new Date(prevMonthDate.getFullYear(), prevMonthDate.getMonth(), 0)
+  );
+  const rolledOverFromLastMonth = monthUnspentSurplus(
+    transactions,
+    settings,
+    prevMonth,
+    carryIntoPrev,
+    new Date(asOf.getFullYear(), asOf.getMonth(), 0)
+  );
+
+  const baseline = averageMonthlyBaseline(transactions, settings, asOf);
+  const spent = getBaselineExpensesForMonth(transactions, currentMonth);
+  const budgetPool = baseline + rolledOverFromLastMonth;
+  const remainingBudget = Math.max(0, budgetPool - spent);
+
+  const runwayNeed = baseline * settings.runwayMonthsTarget;
+  const lockedForRunway = Math.max(0, runwayNeed - (liquidTotal - remainingBudget));
+  const remainingSafeThisMonth = Math.max(
+    0,
+    Math.min(remainingBudget, liquidTotal - lockedForRunway * 0.5)
+  );
+  const dailySafeBudget = remainingSafeThisMonth / daysLeft;
+
+  const proratedRestBaseline = baseline * (daysLeft / totalDaysInMonth);
+  const actualBaselineRemainder = Math.max(0, baseline - spent);
+  const remainingBaselineForRest = Math.min(proratedRestBaseline, actualBaselineRemainder);
+  const projectedNextMonthRollover = Math.max(0, liquidTotal - remainingBaselineForRest);
+
+  return {
+    dayOfMonth,
+    totalDaysInMonth,
+    daysLeft,
+    rolledOverFromLastMonth,
+    remainingSafeThisMonth,
+    dailySafeBudget,
+    projectedNextMonthRollover,
+  };
+}
+
 export function safeToSpendThisMonth(
   transactions: Transaction[],
   settings: AppSettings,
   liquidTotal: number,
   asOf: Date = new Date()
 ): { safeTotal: number; dailySafe: number } {
-  const month = monthKey(asOf.toISOString().slice(0, 10));
-  const baseline = averageMonthlyBaseline(transactions, settings, asOf);
-  const spent = getBaselineExpensesForMonth(transactions, month);
-  const remainingBudget = Math.max(0, baseline - spent);
-
-  const runwayNeed = baseline * settings.runwayMonthsTarget;
-  const lockedForRunway = Math.max(0, runwayNeed - (liquidTotal - remainingBudget));
-  const safeTotal = Math.max(0, Math.min(remainingBudget, liquidTotal - lockedForRunway * 0.5));
-
-  const day = asOf.getDate();
-  const daysInMonth = new Date(asOf.getFullYear(), asOf.getMonth() + 1, 0).getDate();
-  const daysLeft = Math.max(1, daysInMonth - day + 1);
-  const dailySafe = safeTotal / daysLeft;
-
-  return { safeTotal, dailySafe };
+  const pacing = calculateMonthPacing(transactions, settings, liquidTotal, asOf);
+  return {
+    safeTotal: pacing.remainingSafeThisMonth,
+    dailySafe: pacing.dailySafeBudget,
+  };
 }
 
 export function advisorTip(

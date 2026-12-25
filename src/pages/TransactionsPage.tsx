@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { categoryIcon } from '../lib/categoryIcons';
 import { categoryLabel, t } from '../i18n';
 import type { AppState, Lang, Transaction, TransactionType } from '../types';
 
@@ -61,33 +62,47 @@ export function TransactionsPage({ state, lang, onEdit, onDelete }: Props) {
         rows.map((tx) => (
           <article
             key={tx.id}
-            className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800"
+            className="rounded-xl border border-slate-700 bg-slate-800/80 p-3"
           >
             <div className="flex justify-between gap-2">
-              <div>
-                <p className="font-medium">
-                  {categoryLabel(lang, tx.category)} · {t(lang, tx.type === 'income' ? 'income' : tx.type === 'expense' ? 'expense' : 'transfer')}
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-2 font-medium">
+                  <span>{categoryIcon(tx.category)}</span>
+                  <span>{categoryLabel(lang, tx.category)}</span>
+                  <span className="rounded-full bg-slate-700 px-2 py-0.5 text-xs">
+                    {accName(tx.accountId)}
+                  </span>
+                  {tx.isOneOff && (
+                    <span className="rounded-full bg-amber-900/50 px-2 py-0.5 text-xs text-amber-200">
+                      {lang === 'ar' ? 'مرة واحدة' : t(lang, 'oneOff')}
+                    </span>
+                  )}
+                  {(tx.fee ?? 0) > 0 && (
+                    <span className="rounded-full bg-teal-900/50 px-2 py-0.5 text-xs text-teal-200">
+                      {lang === 'ar' ? `عمولة ${tx.fee} ${sym}` : `Fee ${tx.fee} ${sym}`}
+                    </span>
+                  )}
                 </p>
                 <p className="text-xs text-slate-500">
-                  {tx.date} · {accName(tx.accountId)}
-                  {tx.isOneOff ? ` · ${t(lang, 'oneOff')}` : ` · ${t(lang, 'baseline')}`}
+                  {tx.date} · {t(lang, tx.type === 'income' ? 'income' : tx.type === 'expense' ? 'expense' : 'transfer')}
+                  {!tx.isOneOff && tx.type === 'expense' && ` · ${t(lang, 'baseline')}`}
                 </p>
-                {tx.note && <p className="mt-1 text-sm">{tx.note}</p>}
+                {tx.note && <p className="mt-1 truncate text-sm text-slate-400">{tx.note}</p>}
               </div>
               <p
                 className={`shrink-0 font-bold ${
-                  tx.type === 'income' ? 'text-green-600' : tx.type === 'expense' ? 'text-red-600' : 'text-slate-600'
+                  tx.type === 'income' ? 'text-green-500' : tx.type === 'expense' ? 'text-red-400' : 'text-slate-300'
                 }`}
               >
                 {tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : ''}
                 {tx.amount} {sym}
               </p>
             </div>
-            <div className="mt-2 flex gap-2 text-sm">
-              <button type="button" className="text-teal-700" onClick={() => onEdit(tx)}>
+            <div className="mt-2 flex gap-3 text-sm">
+              <button type="button" className="text-teal-400" onClick={() => onEdit(tx)}>
                 {t(lang, 'edit')}
               </button>
-              <button type="button" className="text-red-600" onClick={() => onDelete(tx.id)}>
+              <button type="button" className="text-red-400" onClick={() => onDelete(tx.id)}>
                 {t(lang, 'delete')}
               </button>
             </div>
